@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 env:
   TF_IN_AUTOMATION: true
@@ -25,49 +24,8 @@ jobs:
       - name: setup terraform
         uses: hashicorp/setup-terraform@v4
 
-      - name: Cache Terraform Plugins
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/.terraform.d/plugin-cache
-          key: tf-plugins-${{ runner.os }}-${{ hashFiles('**/.terraform.lock.hcl') }}
-
-      - name: Initialize Terraform
-        run:  terraform init
-
-      - name: Suggest Terraform Format
-        if: github.event_name == 'pull_request'
-        uses: reviewdog/action-suggester@v1
-        with:
-          tool_name: terraform-fmt
-          level: warning
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          fail_level: error
-        env:
-          SUGGESTER_KIND: patch
-
-      - name: Check Terraform Format
-        if: github.event_name == 'push'
-        run: terraform fmt -recursive -check
-
-      - name: Validate Terraform
-        uses: reviewdog/action-terraform-validate@v1
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          reporter: github-pr-review
-          level: warning
-          fail_level: error
-
       - name: Lint Terraform
-        if: github.event_name == 'pull_request'
-        uses: reviewdog/action-tflint@v1
-        with:
-          reporter: github-pr-review
-          filter_mode: nofilter
-          fail_level: error
+        uses: cruxstack/terraform-lint-module-action@a0c8a94b705394731785f8f8913a8027ab12bb56 # v1.0.0
 
       - name: Lint GitHub Actions
-        uses: reviewdog/action-actionlint@v1
-        with:
-          reporter: github-pr-check
-          fail_level: error
-          filter_mode: nofilter
+        uses: cruxstack/gh-lint-workflows-action@b6b3814824afb01bf8c130a3063a4ea0a8e37af2 # v1.0.0
