@@ -1,55 +1,66 @@
-# Terraform Module: AWS S3 ZIP Uploader
+# terraform-aws-s3-zip-uploader
 
-This Terraform module is a utility for uploading the contents of a ZIP file to
-an AWS S3 bucket. It's especially useful when you need to manage an unknown
-number of files at plan time, a scenario where Terraform's built-in capabilities
-fall short.
+Terraform module to extract a local ZIP file into an S3 bucket, for sets of
+files that aren't known until apply, such as a build's output.
 
 ## Features
 
-- Handles an unknown number of files at plan time by working with ZIP files.
-- Uploads a ZIP file from a local path to an S3 bucket.
-- Unzips the ZIP file and uploads its contents to an S3 bucket.
-- Provides customizable options for bucket names and paths.
-- Automatically creates and configures necessary AWS resources.
-
-This module offers a handy solution for deploying static websites, managing
-large data sets, and handling other situations where the number of files can't
-be determined in advance.
+- Upload files that don't exist at plan time, as one ZIP
+- Extract into any S3 bucket, under any key prefix
+- Content type set from each file's extension, so static websites work
+- Keep the ZIP in the destination bucket or in a bucket of its own
+- The uploader can only read the ZIP and write to the destination bucket
 
 ## Usage
 
 ```hcl
 module "s3_zip_uploader" {
-  source  = "cruxstack/s3-zip-uploader/aws"
-  version = "x.x.x"
+  source = "github.com/cruxstack/terraform-aws-s3-zip-uploader?ref=v1.x.x"
 
-  artifact_src_local_path = "/path/to/yourfile.zip"
-  artifact_dst_bucket_arn = "arn:aws:s3:::yourdestinationbucket"
+  artifact_src_local_path = "${path.module}/dist/website.zip"
+  artifact_dst_bucket_arn = "arn:aws:s3:::example-website"
 }
 ```
 
+See [`examples/s3-website`](examples/s3-website) for a static website built
+with Docker and uploaded to a bucket.
+
 ## Inputs
 
-In addition to the variables documented below, this module includes several
-other optional variables (e.g., `name`, `tags`, etc.) provided by the
-`cloudposse/label/null` module. Please refer to its [documentation](https://registry.terraform.io/modules/cloudposse/label/null/latest)
-for more details on these variables.
+This module also accepts the [`cloudposse/label/null`](https://registry.terraform.io/modules/cloudposse/label/null/latest) context inputs, such as `name`, `tags` and `context`.
 
-| Name                       | Description                                                                                                     | Type   | Default                     | Required |
-|----------------------------|-----------------------------------------------------------------------------------------------------------------|--------|-----------------------------|----------|
-| `artifact_src_bucket_arn`  | ARN of the S3 bucket to store the source artifact zip file. Defaults to the destination bucket if not provided. | string | `""`                        | No       |
-| `artifact_src_bucket_path` | Path in the S3 bucket where the source artifact zip file is located.                                            | string | `"__upload__/artifact.zip"` | No       |
-| `artifact_src_local_path`  | Local path of the artifact zip file where Terraform is executed.                                                | string | N/A                         | Yes      |
-| `artifact_dst_bucket_arn`  | ARN of the destination S3 bucket to upload the contents of the zip file.                                        | string | N/A                         | Yes      |
-| `artifact_dst_bucket_path` | Path in the destination S3 bucket to upload the contents of the zip file.                                       | string | `"/"`                       | No       |
+| Name | Description | Type | Default | Required |
+| --- | --- | --- | --- | --- |
+| `artifact_src_local_path` | Local path of the artifact zip file where Terraform is executed. | `string` | n/a | yes |
+| `artifact_dst_bucket_arn` | ARN of the destination S3 bucket to upload the contents of the zip file. | `string` | n/a | yes |
+| `artifact_dst_bucket_path` | Path in the destination S3 bucket to upload the contents of the zip file. | `string` | `"/"` | no |
+| `artifact_src_bucket_arn` | ARN of the S3 bucket to store the source artifact zip file. Defaults to the destination bucket if not provided. | `string` | `""` | no |
+| `artifact_src_bucket_path` | Path in the S3 bucket where the source artifact zip file is located. | `string` | `"__upload__/artifact.zip"` | no |
+
+See the [registry](https://registry.terraform.io/modules/cruxstack/s3-zip-uploader/aws/latest?tab=inputs)
+for every input.
 
 ## Outputs
 
-_This module does not currently provide any outputs._
+This module has no outputs.
 
-## Contributing
+## How it works
 
-We welcome contributions to this project. For information on setting up a
-development environment and how to make a contribution, see [CONTRIBUTING](./CONTRIBUTING.md)
-documentation.
+The module uploads the ZIP to `artifact_src_bucket_path` in the source bucket,
+then invokes a Lambda function that writes each file in it to the destination
+bucket under `artifact_dst_bucket_path`. Keep in mind:
+
+- By default the ZIP stays in the destination bucket at
+  `__upload__/artifact.zip`. Set `artifact_src_bucket_arn` to keep it
+  elsewhere, such as out of a website bucket.
+- `artifact_dst_bucket_path` is a key prefix, so end it with a slash, such as
+  `site/`.
+- Objects that aren't in the ZIP are left in place, not deleted.
+- The function is invoked through a data source, so it also runs during
+  `terraform plan`.
+- The function holds the whole ZIP in memory, with Lambda's default 128 MB and
+  a 90-second timeout, so it suits small ZIPs such as websites.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
